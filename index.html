@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>NYC Energy Grades — Interactive Map (LL33 / LL95 / LL97)</title>
+  <meta name="description" content="Explore every New York City building with LL33/LL95/LL97 energy grades, real photos, LL97 penalty simulator, owners, ACRIS deeds, violations and public contacts.">
+  <meta name="theme-color" content="#0b1220" id="neg-theme-color">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231faa59'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-family='Arial,sans-serif' font-size='42' font-weight='900' fill='%23fff'%3EA%3C/text%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <div id="neg-map" aria-label="Interactive New York City map"></div>
+  <div id="neg-map-tint" aria-hidden="true"></div>
+
+  <header class="neg-topbar">
+    <div class="neg-brand glass">
+      <div class="neg-brand-mark" aria-hidden="true">A</div>
+      <div class="neg-brand-copy">
+        <strong id="neg-brand-title">NYC Energy Grades</strong>
+        <small id="neg-brand-sub">Official LL33 / LL95 / LL97 Map</small>
+      </div>
+    </div>
+
+    <div class="neg-search-wrap">
+      <div class="neg-search glass">
+        <span class="neg-search-icon" aria-hidden="true">⌕</span>
+        <input id="neg-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search building, address, BBL, BIN or ZIP…" aria-label="Search building">
+        <button id="neg-search-clear" class="neg-icon-ghost" hidden aria-label="Clear">✕</button>
+      </div>
+      <div id="neg-search-dropdown" class="neg-dropdown glass" role="listbox"></div>
+    </div>
+
+    <div class="neg-actions">
+      <button id="neg-btn-ranking" class="neg-pill glass">🏆 <span>Ranking</span></button>
+      <button id="neg-btn-stats" class="neg-pill glass">📊 <span>Stats</span></button>
+      <button id="neg-btn-refresh" class="neg-icon-btn glass" title="Refresh now" aria-label="Refresh now">↻</button>
+      <button id="neg-btn-theme" class="neg-icon-btn glass" title="Switch map theme" aria-label="Switch map theme">☀</button>
+      <button id="neg-btn-lang" class="neg-icon-btn glass" title="Switch language" aria-label="Switch language">ES</button>
+      <button id="neg-btn-help" class="neg-icon-btn glass" title="Help" aria-label="Help">?</button>
+    </div>
+  </header>
+
+  <div class="neg-filterbar">
+    <div id="neg-grade-chips" class="neg-grade-chips" role="group" aria-label="Filter by grade"></div>
+    <div class="neg-subfilters">
+      <div id="neg-borough-chips" class="neg-boro-chips" role="group" aria-label="Filter by borough"></div>
+      <select id="neg-type-select" class="neg-select glass" aria-label="Filter by property type">
+        <option value="">All property types</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="neg-progress" class="neg-progress glass" aria-live="polite">
+    <div class="neg-progress-track"><div id="neg-progress-fill"></div></div>
+    <span id="neg-progress-text"></span>
+  </div>
+
+  <div class="neg-bottom-badges">
+    <div id="neg-zoom-hint" class="neg-status-pill glass">Zoom in (≥ 15) to load all 3D building footprints</div>
+    <div id="neg-source-badge" class="neg-status-pill glass subtle">NYC Open Data</div>
+  </div>
+
+  <!-- Map mode & 2D/3D controls -->
+  <div class="neg-map-controls">
+    <button id="neg-btn-3d" class="neg-3d-btn glass" type="button" aria-pressed="false" title="Toggle 2D/3D view">3D</button>
+    <div class="neg-map-modes glass" role="group" aria-label="Map mode">
+      <button class="active" data-mmode="points">Points</button>
+      <button data-mmode="heat">Heat</button>
+      <button data-mmode="sat">Satellite</button>
+    </div>
+  </div>
+
+  <!-- Left drawer: Ranking · Stats · Favorites · Compare -->
+  <aside id="neg-side-drawer" class="neg-side-drawer glass" aria-hidden="true">
+    <div class="neg-side-head">
+      <h2 id="neg-side-title">Ranking</h2>
+      <button id="neg-side-close" class="neg-detail-close" aria-label="Close">✕</button>
+    </div>
+    <div id="neg-drawer-tabs" class="neg-drawer-tabs"></div>
+    <div id="neg-side-body" class="neg-side-body"></div>
+  </aside>
+
+  <!-- Right building profile (bottom sheet with snap on mobile) -->
+  <aside id="neg-detail-panel" class="neg-detail-panel glass" aria-hidden="true"></aside>
+
+  <!-- Help modal -->
+  <div id="neg-help-modal" class="neg-modal" role="dialog" aria-modal="true">
+    <div class="neg-modal-card glass"></div>
+  </div>
+
+  <!-- Fullscreen photo lightbox -->
+  <div id="neg-lightbox" class="neg-lightbox" role="dialog" aria-modal="true"></div>
+
+  <div id="neg-toast" class="neg-toast" role="status" aria-live="polite"></div>
+
+  <div id="neg-loader" class="neg-loader">
+    <div class="neg-loader-card">
+      <div class="neg-loader-mark">A</div>
+      <div class="neg-spinner"></div>
+      <h1 id="neg-loader-text">Loading NYC energy grades…</h1>
+      <p id="neg-loader-sub">Preparing 46,000+ real buildings from NYC Open Data</p>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

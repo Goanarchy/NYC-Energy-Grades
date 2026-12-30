@@ -1,0 +1,36 @@
+﻿name: Update NYC Energy Grades Daily
+
+on:
+  schedule:
+    - cron: '15 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Rebuild NYC Energy Grades snapshot
+        run: node tools/build-data.mjs
+
+      - name: Commit and push updated data if changed
+        run: |
+          if [ -n "$(git status --porcelain data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data
+            git commit -m "chore(data): daily NYC Open Data refresh $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "No data changes detected."
+          fi

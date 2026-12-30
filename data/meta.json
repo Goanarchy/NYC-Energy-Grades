@@ -1,0 +1,25 @@
+{
+  "generated": "2026-12-30T04:44:08.873Z",
+  "latestReportYear": 2025,
+  "counts": {
+    "A": 7651,
+    "B": 5380,
+    "C": 3783,
+    "D": 9068,
+    "F": 554,
+    "N": 19819,
+    "total": 46255
+  },
+  "flagStats": {
+    "fDerived": 554,
+    "labelViol": 7468,
+    "ll97Viol": 1748,
+    "ll87Viol": 2101
+  },
+  "dedupedStaleCount": 11216,
+  "sourceRowsUpdatedAt": "2026-12-15T23:32:21.000Z",
+  "sourceDatasetId": "5zyy-y8am",
+  "trimmed": true,
+  "withCoords": 46080,
+  "sizeBytes": 7621516
+}
