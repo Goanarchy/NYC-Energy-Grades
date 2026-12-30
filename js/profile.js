@@ -42,18 +42,22 @@ import {
   fetchLl84Detail,
   fetchLpc,
   fetchMonthly,
+  fetchOwnerPortfolio,
   fetchPluto,
   fetchWikidataByBin,
   fetchWikiSummary,
 } from './sources.js';
 import {
+  getLeadMeta,
   isComparing,
   isFavorite,
   pushRecent,
   restoreFavorite,
+  setLeadMeta,
   toggleCompare,
   toggleFavorite,
 } from './favorites.js';
+import { buildOutreachPitch, computeLeadScore } from './leads.js';
 
 function esc(s) {
   return String(s ?? '')
@@ -144,6 +148,7 @@ export function createProfilePanel({
   onToggleOrbit,
   onCompareChange,
   onFocusCoords,
+  onOpenBuilding,
 }) {
   let renderSeq = 0;
   let activeTab = 'overview';
@@ -501,6 +506,33 @@ export function createProfilePanel({
     }
 
     const peer = computePeerPercentile(info, getStore?.());
+    const lead = computeLeadScore(info, {
+      ll97Penalty2024: ctx.ll97?.penalty2024 || 0,
+      ll97Penalty2030: ctx.ll97?.penalty2030 || 0,
+    });
+    const crm = getLeadMeta(ctx.keyId);
+    const crmOptions = lang === 'es'
+      ? [['new', 'Nuevo'], ['contacted', 'Contactado'], ['proposal', 'Propuesta'], ['won', 'Ganado'], ['skip', 'Descartar']]
+      : [['new', 'New'], ['contacted', 'Contacted'], ['proposal', 'Proposal'], ['won', 'Won'], ['skip', 'Skip']];
+
+    const leadCardHtml = `
+      <div class="neg-lead-card tier-${lead.tier.toLowerCase()} stagger" style="--d:1" id="neg-lead-card">
+        <div class="neg-lead-top">
+          <div class="neg-lead-score-wrap">
+            <span class="neg-lead-pill ${lead.tier.toLowerCase()}">${lead.tier === 'HOT' ? '🔥' : lead.tier === 'WARM' ? '⚡' : '👁'} ${lead.tier} · ${lead.score}/100</span>
+            <span class="neg-lead-title">${lang === 'es' ? 'Lead Score' : 'Lead Score'}</span>
+          </div>
+          <select class="neg-crm-select" id="neg-crm-status" aria-label="${lang === 'es' ? 'Estado comercial' : 'Lead status'}">
+            ${crmOptions.map(([v, l]) => `<option value="${v}" ${crm.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <div class="neg-lead-reasons" id="neg-lead-reasons">
+          ${lead.reasons.slice(0, 4).map((r) => `<span>${esc(r[lang] || r.en)}</span>`).join('')}
+        </div>
+        <input class="neg-crm-note" id="neg-crm-note" type="text" value="${esc(crm.note || '')}" placeholder="${lang === 'es' ? 'Nota rápida de seguimiento (guardada local)…' : 'Quick call note (saved locally)…'}">
+      </div>
+    `;
+
     const peerHtml = peer
       ? `<div class="neg-peer-card stagger" style="--d:2">
           <div class="neg-peer-text">${esc(t.peerPhrase(peer.pct, peer.type, peer.scope, peer.rank.toLocaleString('en-US'), peer.total.toLocaleString('en-US')))}</div>
@@ -532,6 +564,7 @@ export function createProfilePanel({
         <div class="neg-kpi-card"><span>${esc(t.kpiDof)}</span><strong id="neg-ov-dof">…</strong><small id="neg-ov-dof-yr"></small></div>
       </div>
 
+      ${leadCardHtml}
       ${peerHtml}
 
       <div class="neg-label-card stagger" style="--d:3">
@@ -551,6 +584,21 @@ export function createProfilePanel({
     `;
 
     pane.querySelector('#neg-dl-png')?.addEventListener('click', () => downloadLabelPng(info, lang));
+    pane.querySelector('#neg-crm-status')?.addEventListener('change', (e) => {
+      setLeadMeta(ctx.keyId, { status: e.target.value });
+    });
+    let noteTimer = null;
+    const noteInput = pane.querySelector('#neg-crm-note');
+    const flushNote = () => {
+      clearTimeout(noteTimer);
+      if (noteInput) setLeadMeta(ctx.keyId, { note: noteInput.value.trim() });
+    };
+    noteInput?.addEventListener('input', () => {
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(flushNote, 200);
+    });
+    noteInput?.addEventListener('change', flushNote);
+    noteInput?.addEventListener('blur', flushNote);
     bindQuickActions(pane, info, bbl, t);
   }
 
@@ -620,6 +668,24 @@ export function createProfilePanel({
         if (yr && ctx.dof?.year) yr.textContent = `FY ${ctx.dof.year}`;
       } else {
         dofEl.textContent = '—';
+      }
+    }
+
+    const leadLive = computeLeadScore(ctx.info, {
+      ll97Penalty2024: ctx.ll97?.penalty2024 || 0,
+      ll97Penalty2030: ctx.ll97?.penalty2030 || 0,
+    });
+    const leadCard = panelEl.querySelector('#neg-lead-card');
+    if (leadCard) {
+      const pill = leadCard.querySelector('.neg-lead-pill');
+      if (pill) {
+        pill.className = `neg-lead-pill ${leadLive.tier.toLowerCase()}`;
+        pill.textContent = `${leadLive.tier === 'HOT' ? '🔥' : leadLive.tier === 'WARM' ? '⚡' : '👁'} ${leadLive.tier} · ${leadLive.score}/100`;
+      }
+      leadCard.className = `neg-lead-card tier-${leadLive.tier.toLowerCase()}`;
+      const rBox = leadCard.querySelector('#neg-lead-reasons');
+      if (rBox) {
+        rBox.innerHTML = leadLive.reasons.slice(0, 4).map((r) => `<span>${esc(r[lang] || r.en)}</span>`).join('');
       }
     }
 
@@ -916,10 +982,12 @@ export function createProfilePanel({
     pane.innerHTML = `
       <p class="neg-privacy-note">🔒 ${esc(t.privacyNote)}</p>
       <div class="neg-label-actions" style="margin-bottom:12px">
+        <button class="neg-btn neg-btn-primary" id="neg-copy-pitch">✉ ${lang === 'es' ? 'Copiar Pitch' : 'Copy Pitch'}</button>
         <button class="neg-btn" id="neg-copy-contacts">📋 ${esc(t.copyContacts)}</button>
         <button class="neg-btn" id="neg-dl-vcard">👤 ${esc(t.downloadVcard)}</button>
       </div>
       ${plutoHtml}
+      ${ctx.pluto?.ownername ? `<div class="neg-portfolio-box" id="neg-portfolio-box"><button class="neg-btn neg-full" id="neg-load-portfolio">🏢 ${lang === 'es' ? 'Buscar otros edificios de este propietario' : 'Find other buildings by this owner'}</button></div>` : ''}
       ${dofHtml}
       ${dobHtml}
       <div class="neg-owner-card">
@@ -942,6 +1010,55 @@ export function createProfilePanel({
       </section>` : ''}
     `;
 
+    pane.querySelector('#neg-copy-pitch')?.addEventListener('click', () => {
+      const lead = computeLeadScore(ctx.info, {
+        ll97Penalty2024: ctx.ll97?.penalty2024 || 0,
+        ll97Penalty2030: ctx.ll97?.penalty2030 || 0,
+      });
+      const pitch = buildOutreachPitch({
+        info: ctx.info,
+        lead,
+        ll97: ctx.ll97,
+        ownerName: ctx.pluto?.ownername || ctx.dof?.owner || '',
+        lang,
+      });
+      navigator.clipboard?.writeText(pitch).then(() => showToast?.(lang === 'es' ? 'Pitch listo para enviar (copiado)' : 'Sales pitch copied to clipboard'));
+    });
+    pane.querySelector('#neg-load-portfolio')?.addEventListener('click', async () => {
+      const box = pane.querySelector('#neg-portfolio-box');
+      if (!box || !ctx.pluto?.ownername) return;
+      box.innerHTML = `<div class="neg-skeleton short"></div>`;
+      const lots = await fetchOwnerPortfolio(ctx.pluto.ownername, bbl);
+      if (ctx !== currentCtx) return;
+      if (!lots.length) {
+        box.innerHTML = `<p class="neg-muted">${lang === 'es' ? 'No se encontraron otras propiedades con este nombre exacto en PLUTO.' : 'No other properties matched this exact owner name in PLUTO.'}</p>`;
+        return;
+      }
+      const store = getStore?.();
+      box.innerHTML = `
+        <div class="neg-owner-card">
+          <div class="neg-owner-label">${lang === 'es' ? `Portafolio detectado (${lots.length} lotes)` : `Owner portfolio (${lots.length} lots)`}</div>
+          <div class="neg-port-list">
+            ${lots.slice(0, 15).map((lot) => {
+              const idx = store?.byBbl?.get(lot.bbl);
+              const row = idx !== undefined ? store.rows[idx] : null;
+              const g = row ? row[8] : '—';
+              const gm = GRADE_META[g] || { color: '#475569', text: '#fff' };
+              const sqft = Number(lot.bldgarea) > 0 ? `${Math.round(Number(lot.bldgarea)).toLocaleString('en-US')} ft²` : '';
+              return `<button class="neg-port-item" data-pf-pid="${row ? esc(row[0]) : ''}" data-pf-bbl="${esc(lot.bbl)}">
+                <span class="neg-mini-badge" style="background:${gm.color};color:${gm.text}">${esc(g)}</span>
+                <div><strong>${esc(lot.address || `BBL ${lot.bbl}`)}</strong><small>${esc(lot.borough || '')}${sqft ? ` · ${sqft}` : ''}</small></div>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      box.querySelectorAll('.neg-port-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          onOpenBuilding?.({ pid: b.dataset.pfPid, bbl: b.dataset.pfBbl });
+        });
+      });
+    });
     pane.querySelector('#neg-copy-contacts')?.addEventListener('click', () => {
       const text = buildPlainContacts(ctx);
       navigator.clipboard?.writeText(text).then(() => showToast?.(t.copiedText));

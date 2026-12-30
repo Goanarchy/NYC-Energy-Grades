@@ -835,13 +835,14 @@ export function computeStats(filteredRows) {
   };
 }
 
-export function exportRowsToCsv(filteredRows, filename = 'nyc-energy-grades.csv') {
+export function exportRowsToCsv(filteredRows, filename = 'nyc-energy-grades.csv', enrichFn = null) {
   if (typeof document === 'undefined') return;
   const headers = [
     'property_id', 'name', 'address', 'bbl', 'bin',
     'latitude', 'longitude', 'energy_star_score', 'grade', 'label_year',
     'property_type', 'gfa_sqft', 'year_built', 'borough', 'zip',
-    'dob_2022_grade', 'flags',
+    'dob_2022_grade', 'lead_score', 'lead_tier', 'll87_due_year', 'active_violations',
+    'crm_status', 'crm_note',
   ];
   const escCsv = (v) => {
     const s = v == null ? '' : String(v);
@@ -849,11 +850,13 @@ export function exportRowsToCsv(filteredRows, filename = 'nyc-energy-grades.csv'
   };
   const lines = [headers.join(',')];
   for (const r of filteredRows) {
+    const ex = enrichFn ? enrichFn(r) : {};
     lines.push([
       r[0], r[1], r[2], r[3], r[4],
       r[5], r[6], r[7], r[8], r[9],
       r[10], r[11], r[12], r[13], r[14],
-      r[17], r[18],
+      r[17], ex.leadScore ?? '', ex.leadTier ?? '', ex.ll87Due ?? '', ex.violations ?? '',
+      ex.crmStatus ?? '', ex.crmNote ?? '',
     ].map(escCsv).join(','));
   }
   const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });

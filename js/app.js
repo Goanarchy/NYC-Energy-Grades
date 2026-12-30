@@ -170,6 +170,10 @@ async function boot() {
       mapCtrl?.flyTo(lon, lat, { zoom: 16.6, pitch: 48 });
       mapCtrl?.setSelected(lon, lat, grade, bin);
     },
+    onOpenBuilding: ({ pid, bbl }) => {
+      if (pid) openPropertyByPid(pid, { fly: true });
+      else if (bbl) openByBblOrGeo({ bbl });
+    },
   });
 
   mapCtrl = createMap({

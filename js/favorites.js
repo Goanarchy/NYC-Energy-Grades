@@ -120,3 +120,36 @@ export function toggleCompare(id) {
 export function clearCompare() {
   writeJson(KEY_COMPARE, []);
 }
+
+// --- Pipeline comercial local (CRM ligero) ---
+const KEY_CRM = 'neg-crm';
+
+function readMap(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getLeadMeta(id) {
+  const map = readMap(KEY_CRM);
+  return map[String(id)] || { status: 'new', note: '' };
+}
+
+export function setLeadMeta(id, patch) {
+  const key = String(id || '');
+  if (!key) return;
+  const map = readMap(KEY_CRM);
+  const next = { ...(map[key] || { status: 'new', note: '' }), ...patch, updatedAt: Date.now() };
+  if (next.status === 'new' && !next.note) delete map[key];
+  else map[key] = next;
+  try { localStorage.setItem(KEY_CRM, JSON.stringify(map)); } catch { /* noop */ }
+  listeners.forEach((fn) => fn());
+}
+
+export function getAllLeadMeta() {
+  return readMap(KEY_CRM);
+}

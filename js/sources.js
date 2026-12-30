@@ -413,7 +413,7 @@ export async function fetchCommonsNearby(lat, lon, { hintName = '', hintAddr = '
       }
       const pages = Object.values(json?.query?.pages || {});
       const badExt = /\.(svg|pdf|tiff?|gif|ogg|webm|djvu)$/i;
-      const badTitle = /\b(map|plan|logo|diagram|coat of arms|flag|seal|signature|icon|stamp|chart|plaque|sign|menu|receipt|ticket|food|bus|car|truck|taxi|train|subway|station|statue|memorial|portrait|selfie|people|crowd|party|dog|cat|bird|painting|poster|book|newspaper|document|certificate|drawing|sketch|illustration|interior|lobby|hallway|desk|window view|view from)\b/i;
+      const badTitle = /\b(map|plan|logo|diagram|coat of arms|flag|seal|signature|icon|stamp|chart|plaque|sign|menu|receipt|ticket|food|bus|car|truck|taxi|train|subway|station|statue|memorial|portrait|selfie|people|crowd|party|dog|cat|bird|painting|poster|book|newspaper|document|certificate|drawing|sketch|illustration|interior|lobby|hallway|desk|window view|view from|unicyclist|cyclist|bicycle|bike|parade|marathon|protest|concert|festival|graffiti|mural|vendor|scaffolding)\b/i;
       const nameTok = cleanText(hintName).toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
       const numTok = cleanText(hintAddr).match(/^\d+/)?.[0] || '';
 
@@ -497,6 +497,27 @@ export async function fetchFootprintByBin(bin) {
     return geo?.features?.[0] || null;
   } catch {
     return null;
+  }
+}
+
+export async function fetchOwnerPortfolio(ownerName, excludeBbl = '') {
+  const name = cleanText(ownerName).toUpperCase();
+  if (!name || name.length < 4) return [];
+  if (/^(UNAVAILABLE OWNER|NAME NOT ON FILE|CITY OF NEW YORK|NYC DEPT|NYCHA|USA|UNITED STATES|STATE OF NEW YORK|PORT AUTHORITY|UNKNOWN|N\/A|OWNER)$/.test(name)) {
+    return [];
+  }
+  try {
+    const escSql = name.replace(/'/g, "''");
+    const where = `upper(ownername)='${escSql}'`;
+    const select = 'bbl,address,borough,bldgarea,numfloors,yearbuilt,bldgclass';
+    const url = `${DATASETS.pluto.url}?$select=${select}&$where=${encodeURIComponent(where)}&$order=bldgarea%20DESC&$limit=30`;
+    const rows = await limitedFetchJson(url, { timeoutMs: 12000 });
+    const exc = normalizeBbl(excludeBbl);
+    return (Array.isArray(rows) ? rows : [])
+      .map((r) => ({ ...r, bbl: normalizeBbl(r.bbl) }))
+      .filter((r) => r.bbl && r.bbl !== exc);
+  } catch {
+    return [];
   }
 }
 

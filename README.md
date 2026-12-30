@@ -12,6 +12,28 @@
 
 ---
 
+## Screenshots & Feature Tour
+
+![NYC Energy Grades — Full 46,255 Building Overview Map](./docs/screenshots/01-nyc-overview-map.png)
+
+| Building Profile, Real Photo & Lead Brief | Hot Leads Ranking & LL87 '26/'27 Filter |
+| :---: | :---: |
+| ![Empire State Building Profile & Real Photo](./docs/screenshots/03-building-profile-esb.png) | ![Hot Leads & LL87 '26/'27 Filter Drawer](./docs/screenshots/02-hot-leads-ll87.png) |
+| *Real Wikidata photo, LPC/Green Power chips, animated gauge, Lead Score, CRM status & recreated 2026 label.* | *Opportunity scoring (`HOT/WARM/WATCH`), LL87 tax-block deadline filter (4,497 buildings), & CRM CSV export.* |
+
+| Interactive LL97 Penalty Simulator (`1 RCNY §103-14`) | Seamless 3D Midtown Buildings |
+| :---: | :---: |
+| ![LL97 Interactive Penalty Simulator](./docs/screenshots/04-ll97-energy-simulator.png) | ![Midtown Manhattan 3D Extruded Buildings](./docs/screenshots/05-midtown-3d-buildings.png) |
+| *Live electrification sliders projecting 2024–29 & 2030–34 savings (`$71,848/yr` / `$359,240` over 10 yrs).* | *Smooth 2D→3D crossfade with persistent spatial caching and zero clashing dots.* |
+
+<div align="center">
+  <img src="./docs/screenshots/06-pixel-9-pro-xl-mobile.png" alt="Pixel 9 Pro XL Mobile View" width="320" />
+  <br />
+  <em>Tuned for Google Pixel 9 Pro XL (448×997 CSS, 3× DPR, Display P3, 100dvh, safe-area insets & draggable 3-snap bottom sheet).</em>
+</div>
+
+---
+
 ## Features
 
 - **Seamless 2D → 3D Map Engine (MapLibre GL JS):**
@@ -28,6 +50,12 @@
   - **Owner & Contact:** PLUTO owner, DOF valuation, latest DOB NOW filing (cleaning DOB placeholders like `"PR"`), **HPD residential contacts**, **ACRIS deeds/mortgages** (buyer, seller, amount, direct document link), plus **Copy all contacts** and **Download vCard (`.vcf`)**.
   - **Compliance:** Local Law traffic lights (`LL84`, `LL33`, `LL87`, `LL97`), active DOB safety energy violations, DOB/ECB violation counts, **open HPD violations (A/B/C)**, and **311 complaints (last 12 months)**.
   - **History & Sources:** Historical ENERGY STAR bars (`2022–2025`), official DOB 2022 grade, vertical building timeline, and live `rowsUpdatedAt` dates for all 19 datasets.
+- **Consultant Lead Intelligence (Zero Clutter):**
+  - **Commercial Lead Score (`0–100` · `HOT / WARM / WATCH`):** combines Grade `F`/`D`, active `LL97`/`LL33`/`LL87` violations, building size, age, and **LL87 tax-block due year** (including DOB's Cycle 4 extension for blocks ending in `6` → **March 31, 2027**!).
+  - **Opportunity Filters & CRM CSV Export:** filter `Hot`, `Label Viol.`, `LL97`, and `LL87 '26/'27` inside the Ranking drawer and export enriched CSV files with `lead_score`, `lead_tier`, `ll87_due_year`, `active_violations`, and CRM notes.
+  - **Owner Portfolio Lookup:** 1-click live PLUTO cross-reference revealing other NYC buildings owned by the same LLC/entity.
+  - **1-Click Outreach Pitch (`EN / ES`):** copies a personalized cold email / WhatsApp message packed with the building's real metrics, violations, and live profile link.
+  - **Local CRM Pipeline:** tag buildings (`New · Contacted · Proposal · Won · Skip`) and save private call notes directly in `localStorage`.
 - **Side-by-Side Comparator, Ranking & CSV Export:**
   - Compare up to **3 buildings** with aerial footprint thumbnails, filter `Best / Worst`, inspect grade distribution stats, and export filtered results to **UTF-8 CSV** (Excel-ready).
 - **Mobile & Pixel 9 Pro XL Tuned:**

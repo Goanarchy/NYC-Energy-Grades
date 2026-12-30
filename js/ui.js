@@ -22,12 +22,14 @@ import {
 } from './data.js';
 import {
   clearCompare,
+  getAllLeadMeta,
   getCompare,
   getFavorites,
   getRecents,
   toggleCompare,
   toggleFavorite,
 } from './favorites.js';
+import { computeLeadScore, formatViolationTags, getLl87DueInfo } from './leads.js';
 import { estimateLL97 } from './ll97.js';
 import { renderAerialDataUrl } from './photos.js';
 import { fetchDofValue, fetchFootprintByBin, fetchLl84Detail } from './sources.js';
@@ -83,7 +85,8 @@ export function createUI({
 }) {
   let currentStore = store;
   const filterState = { grades: new Set(), borough: '', type: '' };
-  let rankingMode = 'best';
+  let rankingMode = 'leads'; // 'best' | 'worst' | 'leads'
+  let oppFilter = 'all'; // 'all' | 'hot' | 'label' | 'll97' | 'll87due'
   let rankingLimit = 100;
   let searchResults = [];
   let activeSearchIdx = -1;
@@ -522,52 +525,105 @@ export function createUI({
     else if (mode === 'compare') renderCompareBody();
   }
 
+  function matchesOppFilter(row) {
+    if (oppFilter === 'all') return true;
+    const obj = rowToObject(row);
+    const flags = obj.flags || 0;
+    if (oppFilter === 'label') return (flags & 2) !== 0;
+    if (oppFilter === 'll97') return (flags & 4) !== 0;
+    if (oppFilter === 'll87due') return !!getLl87DueInfo(obj.bbl, obj.gfa)?.urgent;
+    if (oppFilter === 'hot') return computeLeadScore(obj).tier === 'HOT';
+    return true;
+  }
+
+  function enrichCsvRow(r) {
+    const obj = rowToObject(r);
+    const lead = computeLeadScore(obj);
+    const crm = getAllLeadMeta()[String(obj.pid || obj.bbl)] || {};
+    return {
+      leadScore: lead.score,
+      leadTier: lead.tier,
+      ll87Due: lead.ll87?.dueYear || '',
+      violations: formatViolationTags(obj.flags || 0),
+      crmStatus: crm.status || 'new',
+      crmNote: crm.note || '',
+    };
+  }
+
   function renderRankingBody() {
-    const t = I18N[getLang()] || I18N.es;
-    const filtered = filterRows(currentStore, filterState).filter((r) => r[7] != null);
-    filtered.sort((a, b) => (rankingMode === 'best' ? b[7] - a[7] : a[7] - b[7]) || (b[11] || 0) - (a[11] || 0));
-    const slice = filtered.slice(0, rankingLimit);
+    const lang = getLang();
+    const t = I18N[lang] || I18N.es;
+    const base = filterRows(currentStore, filterState).filter(matchesOppFilter);
+    const filtered = rankingMode === 'leads' ? base : base.filter((r) => r[7] != null);
+
+    const scoredList = rankingMode === 'leads'
+      ? filtered.map((r) => ({ r, lead: computeLeadScore(rowToObject(r)) }))
+          .sort((a, b) => b.lead.score - a.lead.score || (b.r[11] || 0) - (a.r[11] || 0))
+      : filtered.sort((a, b) => (rankingMode === 'best' ? b[7] - a[7] : a[7] - b[7]) || (b[11] || 0) - (a[11] || 0))
+          .map((r) => ({ r, lead: null }));
+
+    const slice = scoredList.slice(0, rankingLimit);
     const itemsHtml = slice.length
-      ? slice.map((r, i) => {
+      ? slice.map(({ r, lead }, i) => {
           const obj = rowToObject(r);
           const gm = GRADE_META[obj.grade] || GRADE_META.N;
+          const rightBadge = rankingMode === 'leads'
+            ? `<span class="neg-rank-lead ${lead.tier.toLowerCase()}">${lead.tier === 'HOT' ? '🔥' : ''}${lead.score}</span>`
+            : `<span class="neg-rank-score">${obj.score}</span>`;
+          const sub = rankingMode === 'leads' && lead.reasons.length
+            ? lead.reasons[0][lang] || lead.reasons[0].en
+            : `${obj.borough || 'NYC'} · ${obj.type || '—'}`;
           return `
             <button class="neg-rank-item" data-pid="${esc(obj.pid)}">
               <span class="neg-rank-pos">${i + 1}</span>
               <span class="neg-mini-badge" style="background:${gm.color};color:${gm.text}">${esc(obj.grade)}</span>
               <div class="neg-rank-main">
                 <strong>${esc(displayTitle(obj.name, obj.addr))}</strong>
-                <small>${esc(obj.borough || 'NYC')} · ${esc(obj.type || '—')}</small>
+                <small>${esc(sub)}</small>
               </div>
-              <span class="neg-rank-score">${obj.score}</span>
+              ${rightBadge}
             </button>
           `;
         }).join('')
       : `<p class="neg-muted">${esc(t.noScoredInFilter)}</p>`;
 
+    const oppChips = [
+      ['all', lang === 'es' ? 'Todos' : 'All'],
+      ['hot', '🔥 Hot'],
+      ['label', lang === 'es' ? '🚫 Etiqueta' : '🚫 Label'],
+      ['ll97', '⚡ LL97'],
+      ['ll87due', "⏳ LL87 '26/'27"],
+    ];
+
     sideBody.innerHTML = `
-      <div class="neg-seg">
+      <div class="neg-seg tri">
+        <button class="${rankingMode === 'leads' ? 'active' : ''}" data-rmode="leads">🔥 Leads</button>
         <button class="${rankingMode === 'best' ? 'active' : ''}" data-rmode="best">🏆 ${esc(t.best)}</button>
         <button class="${rankingMode === 'worst' ? 'active' : ''}" data-rmode="worst">⚠ ${esc(t.worst)}</button>
       </div>
-      <div class="neg-row-between">
-        <p class="neg-micro-note" style="margin:0">${fmtCount(filtered.length)} ${esc(t.scoredCount.toLowerCase())}</p>
+      <div class="neg-opp-chips">
+        ${oppChips.map(([k, lbl]) => `<button class="neg-yr-chip ${oppFilter === k ? 'active' : ''}" data-opp="${k}">${esc(lbl)}</button>`).join('')}
+      </div>
+      <div class="neg-row-between" style="margin-top:8px">
+        <p class="neg-micro-note" style="margin:0">${fmtCount(scoredList.length)} ${rankingMode === 'leads' ? (lang === 'es' ? 'oportunidades' : 'leads') : esc(t.scoredCount.toLowerCase())}</p>
         <button class="neg-yr-chip" id="neg-export-csv-rank">⬇ ${esc(t.exportCsv)}</button>
       </div>
       <div class="neg-rank-list" style="margin-top:8px">${itemsHtml}</div>
-      ${filtered.length > rankingLimit ? `<button class="neg-btn neg-full" id="neg-rank-more">${esc(t.loadMore)} (${fmtCount(filtered.length - rankingLimit)})</button>` : ''}
+      ${scoredList.length > rankingLimit ? `<button class="neg-btn neg-full" id="neg-rank-more">${esc(t.loadMore)} (${fmtCount(scoredList.length - rankingLimit)})</button>` : ''}
     `;
     sideBody.querySelectorAll('[data-rmode]').forEach((b) => {
       b.addEventListener('click', () => { rankingMode = b.dataset.rmode; rankingLimit = 100; renderRankingBody(); });
+    });
+    sideBody.querySelectorAll('[data-opp]').forEach((b) => {
+      b.addEventListener('click', () => { oppFilter = b.dataset.opp; rankingLimit = 100; renderRankingBody(); });
     });
     sideBody.querySelectorAll('[data-pid]').forEach((b) => {
       b.addEventListener('click', () => onSelectProperty?.(b.dataset.pid));
     });
     sideBody.querySelector('#neg-rank-more')?.addEventListener('click', () => { rankingLimit += 100; renderRankingBody(); });
     sideBody.querySelector('#neg-export-csv-rank')?.addEventListener('click', () => {
-      const allFiltered = filterRows(currentStore, filterState);
-      exportRowsToCsv(allFiltered, `nyc-energy-grades-${filterState.borough || 'nyc'}.csv`);
-      showToast?.(t.csvExported(fmtCount(allFiltered.length)));
+      exportRowsToCsv(base, `nyc-leads-${filterState.borough || 'nyc'}-${oppFilter}.csv`, enrichCsvRow);
+      showToast?.(t.csvExported(fmtCount(base.length)));
     });
   }
 
@@ -619,7 +675,7 @@ export function createUI({
       <button class="neg-btn neg-full" id="neg-export-csv-stats" style="margin-top:10px">⬇ ${esc(t.exportCsv)} (${fmtCount(stats.total)})</button>
     `;
     sideBody.querySelector('#neg-export-csv-stats')?.addEventListener('click', () => {
-      exportRowsToCsv(filtered, `nyc-energy-grades-${filterState.borough || 'nyc'}.csv`);
+      exportRowsToCsv(filtered, `nyc-leads-${filterState.borough || 'nyc'}.csv`, enrichCsvRow);
       showToast?.(t.csvExported(fmtCount(filtered.length)));
     });
   }
