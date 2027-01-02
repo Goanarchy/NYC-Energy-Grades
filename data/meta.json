@@ -1,5 +1,5 @@
 {
-  "generated": "2027-01-01T18:17:47.331Z",
+  "generated": "2027-01-02T16:57:03.367Z",
   "latestReportYear": 2025,
   "counts": {
     "A": 7651,
@@ -12,7 +12,7 @@
   },
   "flagStats": {
     "fDerived": 554,
-    "labelViol": 7465,
+    "labelViol": 7464,
     "ll97Viol": 1736,
     "ll87Viol": 2101
   },
